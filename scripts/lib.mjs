@@ -47,8 +47,7 @@ export function parseEvent(event, eventName, repoFull) {
   const [owner, repo] = String(repoFull || '').split('/');
   if (!owner || !repo) return null;
   // A fork PR's head repo differs from the base repo (or is flagged `fork`).
-  // GitHub withholds secrets from fork-PR workflows, so the dashboard token is
-  // absent there anyway — but we also skip posting explicitly (defense + clarity).
+  // GitHub withholds secrets from fork-PR workflows, so no fix is attempted there.
   const headRepo = (pr.head && pr.head.repo) || null;
   const baseRepo = (pr.base && pr.base.repo) || null;
   const isFork = !!(
@@ -68,46 +67,6 @@ export function parseEvent(event, eventName, repoFull) {
     // review rather than against the repository's default.
     headRef: (pr.head && typeof pr.head.ref === 'string' && pr.head.ref) || '',
     baseRef: (pr.base && typeof pr.base.ref === 'string' && pr.base.ref) || '',
-  };
-}
-
-/**
- * Build the compact analytics payload POSTed to the dashboard (one row per PR
- * review run). Pure: counts + worst-offender files only — never source or
- * messages. `summary.byCategory` is already tallied by the CLI; we additionally
- * tally issues per file to surface review hotspots. `opts.version` is the
- * requested codeep version/dist-tag, `opts.failOn` the threshold used.
- */
-export function buildDashboardEvent(result, ctx, opts = {}) {
-  const r = result || {};
-  const summary = r.summary || {};
-  const bySev = summary.bySeverity || {};
-  const fileCounts = new Map();
-  for (const i of r.issues || []) {
-    if (i && typeof i.file === 'string' && i.file) {
-      fileCounts.set(i.file, (fileCounts.get(i.file) || 0) + 1);
-    }
-  }
-  const topFiles = [...fileCounts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10)
-    .map(([file, count]) => ({ file, count }));
-  return {
-    repo: `${ctx.owner}/${ctx.repo}`,
-    prNumber: ctx.prNumber,
-    author: ctx.author || null,
-    commitSha: ctx.headSha || null,
-    score: typeof r.score === 'number' ? r.score : null,
-    bySeverity: {
-      error: bySev.error || 0,
-      warning: bySev.warning || 0,
-      info: bySev.info || 0,
-    },
-    byCategory: (summary.byCategory && typeof summary.byCategory === 'object') ? summary.byCategory : {},
-    fileCount: Array.isArray(r.files) ? r.files.length : null,
-    topFiles,
-    failOn: opts.failOn || null,
-    cliVersion: opts.version || null,
   };
 }
 
@@ -231,7 +190,7 @@ const SAFE_LIMIT = 60000; // stay well under GitHub's 65,536-char comment limit
 export function formatComment(result, opts = {}) {
   const maxPerFile = opts.maxPerFile ?? 10;
   const failOn = opts.failOn ?? 'error';
-  const version = opts.version ?? 'latest';
+  const version = opts.version ?? '3';
   const summary = (result && result.summary) || { totalIssues: 0, bySeverity: {} };
   const total = summary.totalIssues ?? ((result && result.issues && result.issues.length) || 0);
   const score = (result && result.score) ?? 0;

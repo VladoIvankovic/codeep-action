@@ -7,9 +7,9 @@ branding:
 
 inputs:
   codeep-version:
-    description: "npm version or dist-tag of the codeep package to run (e.g. 'latest', '2.5.0'). Pin for reproducible reviews."
+    description: "npm version, range or dist-tag of the codeep package to run (e.g. '3', '3.14.0'). The default, '3', is the newest 3.x release; it moves to 4 once this action is tested against Codeep 4. Pin an exact version for reproducible reviews."
     required: false
-    default: "latest"
+    default: "3"
   fail-on:
     description: "Severity threshold that fails the check: error | warning | info | none. 'none' never fails (informational mode)."
     required: false
@@ -67,14 +67,6 @@ inputs:
     description: "Token used to read PR files and post the comment. Defaults to the workflow's GITHUB_TOKEN."
     required: false
     default: ${{ github.token }}
-  dashboard-token:
-    description: "Optional scoped Codeep CI token (mint one in the dashboard). When set, a compact per-PR review summary (counts + hotspot files, no source) is posted for team analytics. Leave empty to disable. Pass it from a repository secret; see the README. The braces are left out of this sentence on purpose — GitHub evaluates expressions inside input descriptions, and `secrets` is not a context an action manifest may use, so writing one here stops the whole manifest from loading."
-    required: false
-    default: ""
-  dashboard-url:
-    description: "Base URL of the Codeep dashboard that receives analytics. Override only for self-hosted deployments."
-    required: false
-    default: "https://codeep.dev"
 
 outputs:
   score:
@@ -118,7 +110,5 @@ runs:
         INPUT_FIX_BRANCH_PREFIX: ${{ inputs.fix-branch-prefix }}
         INPUT_FIX_TIMEOUT: ${{ inputs.fix-timeout }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
-        INPUT_DASHBOARD_TOKEN: ${{ inputs.dashboard-token }}
-        INPUT_DASHBOARD_URL: ${{ inputs.dashboard-url }}
         ACTION_PATH: ${{ github.action_path }}
       run: node "$ACTION_PATH/scripts/review.mjs"

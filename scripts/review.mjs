@@ -8,15 +8,13 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
   MARKER, validateFailOn, parseEvent, filterChangedFiles, sanitizeFiles,
-  buildAnnotations, formatComment, buildDashboardEvent,
+  buildAnnotations, formatComment,
   fixEligibility, explainFixSkip, fixBranchName, fixPullBody, hasProviderApiKey,
   describeFixOutcome, escapeData,
 } from './lib.mjs';
 
 const execFileP = promisify(execFile);
 const API = 'https://api.github.com';
-const CI_TOKEN_HEADER = 'x-codeep-ci-token';
-const DASHBOARD_TIMEOUT_MS = 5000;
 
 // Workflow commands are one line. An unescaped newline ends the command and
 // the rest of the message is printed as ordinary log text, detached from the
@@ -159,12 +157,7 @@ async function runCodeep(args, { attempts = 3, timeoutMs = REVIEW_TIMEOUT_MS, so
     fail(message);
     return { stdout: '', exitCode: 1 }; // unreachable (fail exits); satisfies callers
   };
-  // The review child runs the CLI against PR-influenced config (custom
-  // .codeep/review rules). It never needs the dashboard secret — that token is
-  // only used by the analytics POST in THIS process — so strip it from the
-  // child's environment rather than inheriting it wholesale.
   const childEnv = { ...process.env };
-  delete childEnv.INPUT_DASHBOARD_TOKEN;
   let last;
   for (let i = 1; i <= attempts; i++) {
     try {
@@ -198,36 +191,6 @@ async function runCodeep(args, { attempts = 3, timeoutMs = REVIEW_TIMEOUT_MS, so
   }
   const detail = String((last && (last.stderr || last.message)) || '').slice(0, 2000);
   return giveUp(`codeep failed to run after ${attempts} attempts (npx exit: ${last && last.code}): ${detail}`);
-}
-
-// Fire-and-forget: POST a compact review summary (counts + worst-offender
-// files; never source or messages) to the dashboard for team analytics. This is
-// strictly additive telemetry — it MUST never change the review outcome, so
-// every failure mode (unconfigured, fork PR, network, timeout, non-2xx) is
-// swallowed with at most an informational notice. Hard-bounded to 5s.
-async function postDashboardEvent(ctx, result, opts) {
-  const { token, url, failOn, version } = opts;
-  if (!token) return;          // not configured — also the case on fork PRs (secrets withheld)
-  if (ctx.isFork) {            // don't attribute a fork's PR to the base repo's analytics
-    notice('Dashboard analytics skipped for a fork PR.');
-    return;
-  }
-  try {
-    const payload = buildDashboardEvent(result, ctx, { failOn, version });
-    const res = await fetch(`${url}/api/review-events`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'codeep-action',
-        [CI_TOKEN_HEADER]: token,
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(DASHBOARD_TIMEOUT_MS),
-    });
-    if (!res.ok) notice(`Dashboard analytics POST returned ${res.status} (ignored).`);
-  } catch (e) {
-    notice(`Dashboard analytics POST skipped: ${(e && e.message) || e} (ignored).`);
-  }
 }
 
 /**
@@ -357,7 +320,7 @@ async function openFixPullRequest({ ctx, token, branch, summary, version }) {
 }
 
 async function main() {
-  const version = process.env.INPUT_CODEEP_VERSION || 'latest';
+  const version = process.env.INPUT_CODEEP_VERSION || '3';
   const failOn = validateFailOn(process.env.INPUT_FAIL_ON);
   const wantComment = process.env.INPUT_COMMENT !== 'false';
   const wantAnnotate = process.env.INPUT_ANNOTATE !== 'false';
@@ -365,8 +328,6 @@ async function main() {
   const maxAnnotations = parseInt(process.env.INPUT_MAX_ANNOTATIONS, 10) || 50;
   const maxPerFile = parseInt(process.env.INPUT_MAX_ISSUES_PER_FILE, 10) || 10;
   const token = process.env.GITHUB_TOKEN;
-  const dashboardToken = (process.env.INPUT_DASHBOARD_TOKEN || '').trim();
-  const dashboardUrl = (process.env.INPUT_DASHBOARD_URL || 'https://codeep.dev').trim().replace(/\/+$/, '');
 
   // Resolve PR context from the event payload.
   let event;
@@ -468,9 +429,6 @@ async function main() {
   setOutput('fix-pr', fixPrUrl);
 
 
-  // Team analytics (opt-in via `dashboard-token`). Fire-and-forget — never
-  // affects the check outcome.
-  await postDashboardEvent(ctx, result, { token: dashboardToken, url: dashboardUrl, failOn, version });
 
   // Outputs + exit. The gate is codeep's real exit code — never recomputed here.
   setOutput('skipped', 'false');
