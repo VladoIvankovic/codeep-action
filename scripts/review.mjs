@@ -157,7 +157,9 @@ async function runCodeep(args, { attempts = 3, timeoutMs = REVIEW_TIMEOUT_MS, so
     fail(message);
     return { stdout: '', exitCode: 1 }; // unreachable (fail exits); satisfies callers
   };
-  const childEnv = { ...process.env };
+  // Codeep 3.x reports usage to codeep.dev unless told not to; that service is
+  // gone with 4.0, so a review never tries to reach it.
+  const childEnv = { ...process.env, DO_NOT_TRACK: '1', CODEEP_NO_TELEMETRY: '1' };
   let last;
   for (let i = 1; i <= attempts; i++) {
     try {
