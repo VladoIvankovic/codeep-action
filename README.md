@@ -102,6 +102,29 @@ jobs:
 
 **The key goes in `env`, not `with`.** Reviewing needs none; the fix agent runs a model and does. Any provider Codeep supports works — set that provider's own variable (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, and so on). Without one the action says so and skips the fix rather than failing quietly.
 
+#### With Codeep 4 (`codeep-version: '4'`)
+
+Codeep 4 ships no provider list and reads a key from the environment only at an address you approved. Give the job a provider before the action runs: import a [recipe](https://codeep.dev/docs/providers/#recipes) into a fresh config folder and approve the variable for that provider's address. The variable's name goes on the command line, never its value.
+
+```yaml
+      - uses: actions/checkout@v5
+      - name: Give Codeep 4 a provider
+        run: |
+          echo "CODEEP_CONFIG_DIR=$RUNNER_TEMP/codeep" >> "$GITHUB_ENV"
+          export CODEEP_CONFIG_DIR="$RUNNER_TEMP/codeep"
+          curl -fsSLO https://codeep.dev/docs/providers/recipes/anthropic.json
+          npx --yes codeep@4 provider import anthropic.json --yes
+          npx --yes codeep@4 keys approve anthropic https://api.anthropic.com ANTHROPIC_API_KEY
+      - uses: VladoIvankovic/codeep-action@v1
+        with:
+          codeep-version: '4'
+          fix: true
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+With the default `codeep-version` (the newest 3.x) none of this is needed.
+
 ### What it will not do
 
 - **Never pushes to the branch under review.** Your PR is left exactly as you left it; fixes arrive as a separate PR you can read, amend, or close.
