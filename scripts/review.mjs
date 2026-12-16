@@ -157,8 +157,8 @@ async function runCodeep(args, { attempts = 3, timeoutMs = REVIEW_TIMEOUT_MS, so
     fail(message);
     return { stdout: '', exitCode: 1 }; // unreachable (fail exits); satisfies callers
   };
-  // Codeep 3.x reports usage to codeep.dev unless told not to; that service is
-  // gone with 4.0, so a review never tries to reach it.
+  // Codeep 4 sends nothing anywhere. A workflow that pins 3.x would still try
+  // to report usage to the codeep.dev dashboard, which is gone, so tell it not to.
   const childEnv = { ...process.env, DO_NOT_TRACK: '1', CODEEP_NO_TELEMETRY: '1' };
   let last;
   for (let i = 1; i <= attempts; i++) {
@@ -322,7 +322,7 @@ async function openFixPullRequest({ ctx, token, branch, summary, version }) {
 }
 
 async function main() {
-  const version = process.env.INPUT_CODEEP_VERSION || '3';
+  const version = process.env.INPUT_CODEEP_VERSION || '4';
   const failOn = validateFailOn(process.env.INPUT_FAIL_ON);
   const wantComment = process.env.INPUT_COMMENT !== 'false';
   const wantAnnotate = process.env.INPUT_ANNOTATE !== 'false';
