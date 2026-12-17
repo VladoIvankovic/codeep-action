@@ -87,3 +87,8 @@ test('overall body stays under GitHub limit and notes omission', () => {
   assert.ok(out.length < 65536, `body length ${out.length} must stay under GitHub's limit`);
   assert.match(out, /…and more issues omitted; total \d+/);
 });
+
+test('footer names Codeep 4 when no version is given', () => {
+  const out = formatComment(makeResult({ issues: [{ severity: 'error', file: 'a', line: 1, category: 'x', message: 'm' }] }));
+  assert.match(out, /codeep@4 /);
+});

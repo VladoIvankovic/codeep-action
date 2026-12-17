@@ -7,9 +7,9 @@ branding:
 
 inputs:
   codeep-version:
-    description: "npm version, range or dist-tag of the codeep package to run (e.g. '3', '3.14.0'). The default, '3', is the newest 3.x release; it moves to 4 once this action is tested against Codeep 4. Pin an exact version for reproducible reviews."
+    description: "npm version, range or dist-tag of the codeep package to run (e.g. '4', '4.0.0'). The default, '4', is the newest 4.x release. Pin an exact version for reproducible reviews."
     required: false
-    default: "3"
+    default: "4"
   fail-on:
     description: "Severity threshold that fails the check: error | warning | info | none. 'none' never fails (informational mode)."
     required: false

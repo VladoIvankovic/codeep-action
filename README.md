@@ -35,17 +35,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: VladoIvankovic/codeep-action@v1
+      - uses: VladoIvankovic/codeep-action@v2
         with:
           fail-on: error          # error | warning | info | none
-          codeep-version: "3"  # the default; pin an exact version (e.g. "3.14.0") for reproducible reviews
+          codeep-version: "4"     # the default; pin an exact version (e.g. "4.0.0") for reproducible reviews
 ```
 
 ## Inputs
 
 | Input | Default | Description |
 |-------|---------|-------------|
-| `codeep-version` | `3` | npm version, range or dist-tag of `codeep` to run. `3` is the newest 3.x release. Pin an exact version for reproducibility. |
+| `codeep-version` | `4` | npm version, range or dist-tag of `codeep` to run. `4` is the newest 4.x release. Pin an exact version for reproducibility. |
 | `fail-on` | `error` | Severity that fails the check: `error` \| `warning` \| `info` \| `none`. `none` = informational only. |
 | `comment` | `true` | Post/update the sticky PR summary comment. |
 | `annotate` | `true` | Emit inline annotations for each issue. |
@@ -69,7 +69,7 @@ jobs:
 | `fix-pr` | URL of the pull request opened by `fix`, or empty when none was. |
 
 ```yaml
-      - uses: VladoIvankovic/codeep-action@v1
+      - uses: VladoIvankovic/codeep-action@v2
         id: codeep
       - run: echo "Score ${{ steps.codeep.outputs.score }}, issues ${{ steps.codeep.outputs.total-issues }}"
         if: always()
@@ -78,6 +78,8 @@ jobs:
 ## Fixing what it finds
 
 Off by default. With `fix: true` the action hands what the review found to an agent, lets it edit the code, and **opens a second pull request** against the branch under review.
+
+Codeep 4 ships no provider list and reads a key from the environment only at an address you approved, so the job sets up a provider before the action runs: import a [recipe](https://codeep.dev/docs/providers/#recipes) into a fresh config folder and approve the variable for that provider's address. The variable's name goes on the command line, never its value.
 
 ```yaml
 permissions:
@@ -89,7 +91,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: VladoIvankovic/codeep-action@v1
+      - name: Give Codeep a provider
+        run: |
+          echo "CODEEP_CONFIG_DIR=$RUNNER_TEMP/codeep" >> "$GITHUB_ENV"
+          export CODEEP_CONFIG_DIR="$RUNNER_TEMP/codeep"
+          curl -fsSL -o "$RUNNER_TEMP/anthropic.json" https://codeep.dev/docs/providers/recipes/anthropic.json
+          npx --yes codeep@4 provider import "$RUNNER_TEMP/anthropic.json" --yes
+          npx --yes codeep@4 keys approve anthropic https://api.anthropic.com ANTHROPIC_API_KEY
+      - uses: VladoIvankovic/codeep-action@v2
         with:
           fix: true
           fix-min-severity: warning
@@ -97,33 +106,12 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
+If your repository already keeps a `providers.json`, point `CODEEP_CONFIG_DIR` at its folder instead of importing a recipe, and still approve the variable.
+
 > **One repository setting is required, and it is off by default.**
 > Turn on **Settings → Actions → General → Workflow permissions → "Allow GitHub Actions to create and approve pull requests"**. Without it the review runs, the agent fixes the code, and the branch is pushed — and only the final step is refused with a 403, leaving the work stranded on a branch with no pull request. A workflow's own `permissions:` block **cannot** grant this one.
 
-**The key goes in `env`, not `with`.** Reviewing needs none; the fix agent runs a model and does. Any provider Codeep supports works — set that provider's own variable (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, and so on). Without one the action says so and skips the fix rather than failing quietly.
-
-#### With Codeep 4 (`codeep-version: '4'`)
-
-Codeep 4 ships no provider list and reads a key from the environment only at an address you approved. Give the job a provider before the action runs: import a [recipe](https://codeep.dev/docs/providers/#recipes) into a fresh config folder and approve the variable for that provider's address. The variable's name goes on the command line, never its value.
-
-```yaml
-      - uses: actions/checkout@v5
-      - name: Give Codeep 4 a provider
-        run: |
-          echo "CODEEP_CONFIG_DIR=$RUNNER_TEMP/codeep" >> "$GITHUB_ENV"
-          export CODEEP_CONFIG_DIR="$RUNNER_TEMP/codeep"
-          curl -fsSLO https://codeep.dev/docs/providers/recipes/anthropic.json
-          npx --yes codeep@4 provider import anthropic.json --yes
-          npx --yes codeep@4 keys approve anthropic https://api.anthropic.com ANTHROPIC_API_KEY
-      - uses: VladoIvankovic/codeep-action@v1
-        with:
-          codeep-version: '4'
-          fix: true
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-```
-
-With the default `codeep-version` (the newest 3.x) none of this is needed.
+**The key goes in `env`, not `with`.** Reviewing needs none; the fix agent runs a model and does. Name the variable `<SOMETHING>_API_KEY`: the action looks for a non-empty variable ending in `_API_KEY` before it starts the agent, and without one it says so and skips the fix rather than failing quietly.
 
 ### What it will not do
 
@@ -147,9 +135,12 @@ On pull requests **from forks**, GitHub forces `GITHUB_TOKEN` to **read-only** r
 
 > **Do not switch to `pull_request_target` just to comment on fork PRs.** That trigger runs with a write token; checking out and executing untrusted PR code under it leaks the token and your secrets. If you must comment on fork PRs, use the two-workflow `workflow_run` pattern (see GitHub Security Lab, "pwn requests").
 
-## Team analytics (removed)
+## Upgrading from v1
 
-The `dashboard-token` and `dashboard-url` inputs are gone, with the codeep.dev dashboard they posted to. A workflow that still passes them keeps working: GitHub notes an unexpected input and the review runs as before. You can delete the `CODEEP_DASHBOARD_TOKEN` secret.
+- **Codeep 4 is the default.** `@v1` ran the newest Codeep 3.x; `@v2` runs the newest 4.x. Reviewing works the same way and still needs no key.
+- **The fix agent needs a provider set up first**, as shown in [Fixing what it finds](#fixing-what-it-finds). Codeep 4 has no built-in provider list and does not read a key from the environment until you approve it.
+- **No dashboard.** The `dashboard-token` and `dashboard-url` inputs are gone, with the codeep.dev dashboard they posted to. A workflow that still passes them keeps working: GitHub notes an unexpected input and the review runs as before. You can delete the `CODEEP_DASHBOARD_TOKEN` secret.
+- To stay on Codeep 3 for now, set `codeep-version: "3"`. The action tells it not to report usage anywhere.
 
 ## How it relates to the Codeep CLI
 
@@ -165,12 +156,12 @@ The same deterministic, offline reviewer you can run locally or in any CI. The a
 
 - File paths are passed to the CLI via an **args array** (`shell: false`) with a `--` separator and a `./`-prefix guard against option injection; traversal/absolute/NUL paths are dropped.
 - Comment writes are **best-effort**; the pass/fail check derives **solely** from `codeep review`'s exit code.
-- Team analytics (when enabled) sends **counts only** over TLS via a **scoped, revocable** token; never source, never your API keys.
+- The action talks only to the GitHub API and npm. It sends no analytics anywhere.
 - Zero runtime dependencies beyond Node 24 built-ins.
 
 ## Versioning
 
-Pin the action (`@v1` or a commit SHA) and `codeep-version` for reproducible reviews. Patch/minor updates land on the `v1` tag.
+Pin the action (`@v2` or a commit SHA) and `codeep-version` for reproducible reviews. Patch/minor updates land on the `v2` tag; `@v1` stays where it is and keeps running Codeep 3.
 
 ## License
 

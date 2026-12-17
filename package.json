@@ -1,6 +1,6 @@
 {
   "name": "codeep-action",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "GitHub Action that runs the Codeep offline code reviewer on pull requests.",

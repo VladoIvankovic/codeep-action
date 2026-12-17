@@ -57,3 +57,14 @@ test('action.yml never mentions the secrets context, not even in prose', () => {
     'an example in a description is still an expression to the parser',
   );
 });
+
+/**
+ * The action runs Codeep 4 unless the workflow pins another version. The
+ * manifest default and the script's fallback must agree, or a workflow that
+ * clears the input runs a different major than one that leaves it alone.
+ */
+test('codeep-version defaults to 4 in the manifest and the script', () => {
+  assert.match(manifest, /codeep-version:[\s\S]*?default: "4"/);
+  const script = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'review.mjs'), 'utf8');
+  assert.match(script, /INPUT_CODEEP_VERSION \|\| '4'/);
+});

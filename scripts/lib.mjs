@@ -190,7 +190,7 @@ const SAFE_LIMIT = 60000; // stay well under GitHub's 65,536-char comment limit
 export function formatComment(result, opts = {}) {
   const maxPerFile = opts.maxPerFile ?? 10;
   const failOn = opts.failOn ?? 'error';
-  const version = opts.version ?? '3';
+  const version = opts.version ?? '4';
   const summary = (result && result.summary) || { totalIssues: 0, bySeverity: {} };
   const total = summary.totalIssues ?? ((result && result.issues && result.issues.length) || 0);
   const score = (result && result.score) ?? 0;
@@ -302,7 +302,7 @@ export function explainFixSkip(reason) {
     case 'no-write-token':
       return 'Automatic fixes need `contents: write` and `pull-requests: write` permissions on the job.';
     case 'no-api-key':
-      return 'Automatic fixes need a provider API key in the job environment (e.g. `ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}`). Reviewing itself needs no key; only the fix agent does.';
+      return 'Automatic fixes need a provider API key in the job environment (e.g. `ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}`), and Codeep 4 needs that provider set up and the variable approved first (see the README). Reviewing itself needs no key; only the fix agent does.';
     case 'nothing-fixable':
       return 'Nothing here is mechanically fixable — the findings are suggestions rather than defects.';
     default:

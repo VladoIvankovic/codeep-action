@@ -20,19 +20,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # Codeep 4 has no built-in providers and reads a key from the environment
+      # only at an address it was approved for. Reviewing needs neither; the fix
+      # agent needs both. Without the secret this step does nothing and the
+      # action skips the fix with a notice.
+      - name: Give Codeep a provider for the fix agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::notice::No ANTHROPIC_API_KEY secret; the review runs without the fix agent."
+            exit 0
+          fi
+          echo "CODEEP_CONFIG_DIR=$RUNNER_TEMP/codeep" >> "$GITHUB_ENV"
+          export CODEEP_CONFIG_DIR="$RUNNER_TEMP/codeep"
+          curl -fsSL -o "$RUNNER_TEMP/anthropic.json" https://codeep.dev/docs/providers/recipes/anthropic.json
+          npx --yes codeep@4 provider import "$RUNNER_TEMP/anthropic.json" --yes
+          npx --yes codeep@4 keys approve anthropic https://api.anthropic.com ANTHROPIC_API_KEY
       - name: Codeep Review
         uses: ./
         with:
           fail-on: warning
           fix: true
-        # Reviewing needs no key — it is deterministic and offline. Only the fix
-        # agent runs a model. Every provider Codeep supports is listed; a secret
-        # that does not exist expands to an empty string, which the action
-        # ignores, so setting any single one of these is enough.
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
